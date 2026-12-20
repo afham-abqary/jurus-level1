@@ -5,7 +5,7 @@ The laptop cannot run both full stacks at once (CPU/disk/RAM contention causes f
 So the demo uses the **light combo that is proven stable**:
 **Server 2 (SIEM) live + Server 1 running its agent only (app stack stopped).**
 Anything that needs Server 1's *app* (portal, Keycloak, DB) is shown via the
-**screenshots captured during validation**: not live. This is reliable and honest.
+**screenshots captured during validation**: not live.
 
 ## Pre-stage BEFORE the clock starts (do this 10 min early)
 1. Boot **Server 2**; wait until `docker compose ps` shows all 3 Wazuh containers Up.
