@@ -1,0 +1,7 @@
+# server 1 cron, install with: crontab host-setup/crontab.txt
+
+# db backup every 4 h
+0 */4 * * * BACKUP_DIR=/opt/healthcare/backups/postgres /opt/healthcare/server1-app/backups/pg_backup.sh >> /var/log/healthcare-pg-backup.log 2>&1
+
+# LDAP backup daily at 02:30
+30 2 * * * BACKUP_DIR=/opt/healthcare/backups/ldap /opt/healthcare/server1-app/backups/ldap_backup.sh >> /var/log/healthcare-ldap-backup.log 2>&1

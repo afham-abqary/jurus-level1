@@ -1,0 +1,4 @@
+# server 2 cron, install with: crontab host-setup/crontab.txt
+
+# wazuh backup daily at 03:00
+0 3 * * * BACKUP_DIR=/opt/healthcare/backups/wazuh /opt/healthcare/server2-siem/backups/wazuh_backup.sh >> /var/log/healthcare-wazuh-backup.log 2>&1

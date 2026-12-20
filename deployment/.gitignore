@@ -1,0 +1,17 @@
+# secrets
+**/.env
+**/certs/out/
+*.key
+*.pem
+
+# wazuh certs
+server2-siem/config/wazuh_indexer_ssl_certs/
+
+# backups
+**/backups/*.gz
+**/backups/*.ldif
+
+# build output
+**/node_modules/
+**/.next/
+__pycache__/

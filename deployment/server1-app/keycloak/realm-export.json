@@ -1,0 +1,56 @@
+{
+  "realm": "healthcare",
+  "enabled": true,
+  "displayName": "HealthConnect",
+  "sslRequired": "external",
+  "registrationAllowed": true,
+  "loginWithEmailAllowed": true,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "bruteForceProtected": true,
+  "permanentLockout": false,
+  "maxFailureWaitSeconds": 900,
+  "failureFactor": 5,
+  "roles": {
+    "realm": [
+      { "name": "admin", "description": "Platform administrators" },
+      { "name": "clinical-staff", "description": "Clinic clinical staff" },
+      { "name": "patient", "description": "Default citizen/patient role" }
+    ]
+  },
+  "defaultRoles": ["patient"],
+  "clients": [
+    {
+      "clientId": "healthcare-frontend",
+      "name": "Citizen Portal (Next.js)",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "redirectUris": ["https://healthcare.local/*"],
+      "webOrigins": ["https://healthcare.local"],
+      "attributes": { "post.logout.redirect.uris": "https://healthcare.local/*" },
+      "protocolMappers": [
+        {
+          "name": "healthcare-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "healthcare-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "healthcare-api",
+      "name": "Appointment API (FastAPI)",
+      "enabled": true,
+      "bearerOnly": true,
+      "publicClient": false
+    }
+  ]
+}

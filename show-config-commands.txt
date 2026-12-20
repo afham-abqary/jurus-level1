@@ -1,0 +1,124 @@
+============================================================
+ SERVER 1 — SHOW CONFIG COMMANDS (copy-paste during demo)
+ Run from anywhere; each line opens ONE config file.
+ 'cat' dumps to screen. Swap 'cat' for 'less' to scroll (q to quit).
+============================================================
+
+#### move into the app stack dir first (do this once) ####
+cd /opt/healthcare/server1-app
+
+
+# ---------- ARCHITECTURE / ORCHESTRATION ----------
+
+# Docker Compose — the whole stack (networks, ports, hardening)
+cat docker-compose.yml
+
+
+# ---------- REVERSE PROXY / WEB SECURITY (NGINX) ----------
+
+# Nginx core — TLS 1.3, rate limiting, server_tokens off
+cat nginx/nginx.conf
+
+# Nginx app config — security headers + admin IP allow-list
+cat nginx/conf.d/app.conf
+
+
+# ---------- DATABASE (POSTGRES) ----------
+
+# DB init — least-privilege app_user (SELECT/INSERT/UPDATE only)
+cat postgres/init/01-init.sh
+
+# pg_hba — scram-sha-256, loopback + docker subnet only
+cat postgres/pg_hba.conf
+
+
+# ---------- HOST HARDENING ----------
+
+# SSH hardening — ed25519 only, no root, port 2222
+cat host-setup/01-ssh-hardening.sh
+
+# UFW firewall — default-deny inbound, 80/443/2222 only
+cat host-setup/02-ufw.sh
+
+# Fail2ban — ban after 5 failed attempts (ssh + nginx)
+cat host-setup/03-fail2ban.sh
+
+# Base hardening — auto security patches, trim services
+cat host-setup/04-base-hardening.sh
+
+# Wazuh agent — ships logs to SIEM on Server 2 (FIM)
+cat host-setup/05-wazuh-agent.sh
+
+# Config read-only + immutable (chattr +i)
+cat host-setup/06-config-readonly.sh
+
+
+# ---------- BACKEND (FASTAPI) ----------
+
+# Auth — JWT validation, audience/azp, RBAC
+cat backend/app/auth.py
+
+# Main API — endpoints, ownership checks, soft-delete
+cat backend/app/main.py
+
+
+# ---------- IDENTITY (KEYCLOAK / LDAP) ----------
+
+# LDAP federation setup — LDAPS, group -> realm role mapping
+cat keycloak/setup-ldap-federation.sh
+
+
+# ---------- BACKUP / DR ----------
+
+# Postgres backup — every 4h, password from .env, integrity check
+cat backups/pg_backup.sh
+
+
+# ---------- TLS / PKI ----------
+
+# Local CA + server cert generation
+cat certs/gen-certs.sh
+
+
+============================================================
+ LIVE PROOF COMMANDS (not files — show things working)
+============================================================
+
+# all containers up + healthy
+docker compose ps
+
+# firewall state (default-deny, only 80/443/2222)
+sudo ufw status verbose
+
+# listening ports (5432 must NOT be public)
+sudo ss -tlnp | grep -E ':80|:443|:2222'
+
+# fail2ban active
+sudo fail2ban-client status
+
+# TLS 1.3 + security headers
+curl -skI https://localhost/ | grep -iE "strict-transport|x-frame|content-security|x-content-type"
+
+# health endpoints
+curl -sk https://localhost/healthz
+curl -sk https://localhost/api/health
+
+# config is immutable (shows the 'i' flag)
+lsattr nginx/nginx.conf nginx/conf.d/*.conf
+
+# DB roles — prove app_user has no DELETE/DROP
+docker exec healthcare-app-postgres-1 psql -U postgres -d healthcare -c "\du"
+
+# Wazuh agent connected to Server 2
+sudo systemctl is-active wazuh-agent
+sudo grep -i "Connected to the server" /var/ossec/logs/ossec.log | tail -1
+
+# latest backup is valid + non-empty (your war-story proof)
+LATEST=$(ls -t /opt/healthcare/backups/postgres/*.sql.gz | head -1); gzip -t "$LATEST" && echo "VALID: $LATEST" && du -h "$LATEST"
+
+
+============================================================
+ NOTE: do NOT 'cat .env' on a shared screen (contains secrets).
+ Instead show its locked-down permissions:
+   ls -l .env        # chmod 600, owner-only
+============================================================

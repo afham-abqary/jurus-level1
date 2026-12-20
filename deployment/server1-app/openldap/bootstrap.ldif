@@ -1,0 +1,47 @@
+# staff directory seed, reset passwords after first boot
+
+# OUs
+dn: ou=people,dc=healthcare,dc=local
+objectClass: organizationalUnit
+ou: people
+
+dn: ou=groups,dc=healthcare,dc=local
+objectClass: organizationalUnit
+ou: groups
+
+# admin user
+dn: uid=it.admin,ou=people,dc=healthcare,dc=local
+objectClass: inetOrgPerson
+objectClass: posixAccount
+uid: it.admin
+cn: IT Administrator
+sn: Administrator
+uidNumber: 10001
+gidNumber: 10001
+homeDirectory: /home/it.admin
+userPassword: CHANGE_ME_ssha_hash
+mail: it.admin@healthcare.local
+
+# clinical staff user
+dn: uid=dr.lim,ou=people,dc=healthcare,dc=local
+objectClass: inetOrgPerson
+objectClass: posixAccount
+uid: dr.lim
+cn: Dr Lim
+sn: Lim
+uidNumber: 10002
+gidNumber: 10002
+homeDirectory: /home/dr.lim
+userPassword: CHANGE_ME_ssha_hash
+mail: dr.lim@healthcare.local
+
+# groups mapped to Keycloak roles
+dn: cn=admin,ou=groups,dc=healthcare,dc=local
+objectClass: groupOfNames
+cn: admin
+member: uid=it.admin,ou=people,dc=healthcare,dc=local
+
+dn: cn=clinical-staff,ou=groups,dc=healthcare,dc=local
+objectClass: groupOfNames
+cn: clinical-staff
+member: uid=dr.lim,ou=people,dc=healthcare,dc=local

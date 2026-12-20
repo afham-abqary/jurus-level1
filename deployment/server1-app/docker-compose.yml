@@ -1,0 +1,155 @@
+# server 1: only nginx is published
+name: healthcare-app
+
+networks:
+  edge:
+    driver: bridge
+  internal:
+    driver: bridge
+    internal: true   # no internet
+
+volumes:
+  pg_data:
+  ldap_data:
+  ldap_config:
+  nginx_certs:
+
+services:
+  # copy certs into a volume nginx (uid 101) can read
+  cert-init:
+    image: alpine:3.20
+    user: "0:0"
+    volumes:
+      - ./certs/out:/src:ro
+      - nginx_certs:/dst
+    command: >
+      sh -c "cp /src/healthcare.local.crt /src/healthcare.local.key /dst/ &&
+             chown -R 101:101 /dst && chmod 644 /dst/healthcare.local.crt &&
+             chmod 600 /dst/healthcare.local.key && echo cert-init done"
+    restart: "no"
+
+  nginx:
+    # non-root image, 8080/8443 inside
+    image: nginxinc/nginx-unprivileged:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      cert-init: {condition: service_completed_successfully}
+      frontend: {condition: service_started}
+      backend: {condition: service_started}
+      keycloak: {condition: service_started}
+    ports:
+      - "80:8080"
+      - "443:8443"
+    networks: [edge, internal]
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - nginx_certs:/etc/nginx/certs:ro
+    # read-only rootfs, tmpfs for writable paths
+    read_only: true
+    tmpfs:
+      - /tmp:uid=101,gid=101
+      - /var/cache/nginx:uid=101,gid=101
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    env_file: .env
+    expose: ["3000"]
+    networks: [internal]
+    security_opt: ["no-new-privileges:true"]
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    depends_on:
+      postgres: {condition: service_healthy}
+      keycloak: {condition: service_started}
+    expose: ["8000"]
+    networks: [internal]
+    security_opt: ["no-new-privileges:true"]
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      # scram-sha-256 only
+      POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+      - ./postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+    command: ["postgres", "-c", "hba_file=/etc/postgresql/pg_hba.conf"]
+    expose: ["5432"]  # internal only
+    networks: [internal]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_SUPERUSER}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    restart: unless-stopped
+    command: ["start", "--import-realm"]
+    env_file: .env
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/${KC_DB_NAME}
+      KC_DB_USERNAME: ${KC_DB_USER}
+      KC_DB_PASSWORD: ${KC_DB_PASSWORD}
+      # full URL or the admin console redirects to :8443
+      KC_HOSTNAME: https://${KC_HOSTNAME}/auth
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HTTP_RELATIVE_PATH: /auth
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      # trust our CA for LDAPS
+      KC_TRUSTSTORE_PATHS: /opt/keycloak/conf/truststores
+    depends_on:
+      postgres: {condition: service_healthy}
+      openldap: {condition: service_started}
+    volumes:
+      - ./keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
+      - ./certs/out/ca.crt:/opt/keycloak/conf/truststores/ca.crt:ro
+    expose: ["8080"]
+    networks: [internal]
+    security_opt: ["no-new-privileges:true"]
+
+  openldap:
+    image: osixia/openldap:1.5.0
+    restart: unless-stopped
+    environment:
+      LDAP_ORGANISATION: ${LDAP_ORGANISATION}
+      LDAP_DOMAIN: ${LDAP_DOMAIN}
+      LDAP_ADMIN_PASSWORD: ${LDAP_ADMIN_PASSWORD}
+      LDAP_CONFIG_PASSWORD: ${LDAP_CONFIG_PASSWORD}
+      LDAP_TLS: "true"
+      # CA-signed cert for LDAPS
+      LDAP_TLS_CRT_FILENAME: ldap.crt
+      LDAP_TLS_KEY_FILENAME: ldap.key
+      LDAP_TLS_CA_CRT_FILENAME: ca.crt
+      LDAP_TLS_VERIFY_CLIENT: "never"
+    command: ["--copy-service"]
+    volumes:
+      - ldap_data:/var/lib/ldap
+      - ldap_config:/etc/ldap/slapd.d
+      - ./openldap/certs:/container/service/slapd/assets/certs:ro
+      - ./openldap/bootstrap.ldif:/container/service/slapd/assets/config/bootstrap/ldif/custom/50-bootstrap.ldif:ro
+    expose: ["389", "636"]
+    networks: [internal]
+    security_opt: ["no-new-privileges:true"]

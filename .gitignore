@@ -1,0 +1,32 @@
+# Secrets, never commit
+.env
+**/.env
+*.key
+*-key.pem
+*.srl
+**/certs/out/
+deployment/server1-app/openldap/certs/
+deployment/server2-siem/config/wazuh_indexer_ssl_certs/
+
+# Backups and archives
+**/backups/*.gz
+**/backups/*.ldif
+*.tar.gz
+*.bak*
+
+# Private documents
+*.pdf
+*.docx
+.claude/
+
+# Build output
+**/node_modules/
+**/.next/
+__pycache__/
+
+
+# blog copy, published on Hashnode
+blog-post-with-lessons-learnt.md
+
+# docx builder, kept local
+report/build_report.py
